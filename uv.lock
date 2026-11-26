@@ -218,7 +218,7 @@ wheels = [
 
 [[package]]
 name = "konomanoasa-tree-sitter-gitconfig"
-version = "0.7.1"
+version = "0.7.2"
 source = { editable = "." }
 
 [package.dev-dependencies]
