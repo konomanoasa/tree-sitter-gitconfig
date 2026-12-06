@@ -17,30 +17,33 @@ a=1 # tail
 
 ---
 
-(document (comment (comment_marker) (comment_text) (line_ending)) (blank_line (line_ending)) (section header: (section_header opening: (section_open) name: (section_name (name_text)) closing: (section_close)) (comment (comment_marker) (comment_text)) (line_ending) (variable name: (variable_name (name_text)) operator: (assignment_operator) value: (value (value_text)) (comment (comment_marker) (comment_text)) (line_ending))))
-
-==================
-Blank line
-:cst
-==================
- 	
-
----
-
-0:0 - 1:0   document
-0:0 - 1:0     blank_line
-0:2 - 1:0       line_ending
-0:2 - 0:3         `\n`
-
-==================
-Blank final line
-:cst
-==================
- 	
----
-
-0:0 - 0:2   document
-0:0 - 0:2     blank_line ` \t`
+(document
+  (comment
+    (comment_marker)
+    (comment_text)
+    (line_ending))
+  (blank_line
+    (line_ending))
+  (section
+    header: (section_header
+      opening: (section_open)
+      name: (section_name
+        (name_text))
+      closing: (section_close))
+    (comment
+      (comment_marker)
+      (comment_text))
+    (line_ending)
+    (variable
+      name: (variable_name
+        (name_text))
+      operator: (assignment_operator)
+      value: (value
+        (value_text))
+      (comment
+        (comment_marker)
+        (comment_text))
+      (line_ending))))
 
 ==================
 Standalone comment
@@ -100,18 +103,6 @@ Indented sections and comments
 2:13 - 2:14           `\n`
 
 ==================
-Bare CR at EOF remains comment text
-:cst
-==================
-# text
----
-
-0:0 - 0:7   document
-0:0 - 0:7     comment
-0:0 - 0:1       comment_marker `#`
-0:1 - 0:7       comment_text ` text\r`
-
-==================
 Section variable and comment ranges have explicit owners
 :cst
 ==================
@@ -159,6 +150,41 @@ Section variable and comment ranges have explicit owners
 3:6 - 3:7         operator: assignment_operator `=`
 3:7 - 3:8         value: value
 3:7 - 3:8           value_text `2`
+
+==================
+Bare CR at EOF remains comment text
+:cst
+==================
+# text
+---
+
+0:0 - 0:7   document
+0:0 - 0:7     comment
+0:0 - 0:1       comment_marker `#`
+0:1 - 0:7       comment_text ` text\r`
+
+==================
+Blank line
+:cst
+==================
+ 	
+
+---
+
+0:0 - 1:0   document
+0:0 - 1:0     blank_line
+0:2 - 1:0       line_ending
+0:2 - 0:3         `\n`
+
+==================
+Blank final line
+:cst
+==================
+ 	
+---
+
+0:0 - 0:2   document
+0:0 - 0:2     blank_line ` \t`
 
 ==================
 Initial BOM is excluded before a section

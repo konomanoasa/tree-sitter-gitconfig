@@ -6,7 +6,33 @@ Sections preserve same-line variables and independent owners
 b=2
 ---
 
-(document (section header: (section_header opening: (section_open) name: (section_name (name_text)) closing: (section_close)) (variable name: (variable_name (name_text)) operator: (assignment_operator) value: (value (value_text)) (line_ending))) (section header: (section_header opening: (section_open) name: (section_name (name_text)) closing: (section_close)) (line_ending) (variable name: (variable_name (name_text)) operator: (assignment_operator) value: (value (value_text)))))
+(document
+  (section
+    header: (section_header
+      opening: (section_open)
+      name: (section_name
+        (name_text))
+      closing: (section_close))
+    (variable
+      name: (variable_name
+        (name_text))
+      operator: (assignment_operator)
+      value: (value
+        (value_text))
+      (line_ending)))
+  (section
+    header: (section_header
+      opening: (section_open)
+      name: (section_name
+        (name_text))
+      closing: (section_close))
+    (line_ending)
+    (variable
+      name: (variable_name
+        (name_text))
+      operator: (assignment_operator)
+      value: (value
+        (value_text)))))
 
 ==================
 Section and same-line variable
@@ -31,21 +57,6 @@ Section and same-line variable
 0:11 - 0:12           value_text `b`
 0:12 - 1:0          line_ending
 0:12 - 0:13           `\n`
-
-==================
-Section-only file
-:cst
-==================
-[core]
----
-
-0:0 - 0:6   document
-0:0 - 0:6     section
-0:0 - 0:6       header: section_header
-0:0 - 0:1         opening: section_open `[`
-0:1 - 0:5         name: section_name
-0:1 - 0:5           name_text `core`
-0:5 - 0:6         closing: section_close `]`
 
 ==================
 Include and conditional include
@@ -142,6 +153,54 @@ b=2
 3:3 - 3:4           `\n`
 
 ==================
+Whitespace between headers belongs to the preceding section
+:cst
+==================
+[core] [other]
+x=y
+
+---
+
+0:0  - 2:0    document
+0:0  - 0:7      section
+0:0  - 0:6        header: section_header
+0:0  - 0:1          opening: section_open `[`
+0:1  - 0:5          name: section_name
+0:1  - 0:5            name_text `core`
+0:5  - 0:6          closing: section_close `]`
+0:7  - 2:0      section
+0:7  - 0:14       header: section_header
+0:7  - 0:8          opening: section_open `[`
+0:8  - 0:13         name: section_name
+0:8  - 0:13           name_text `other`
+0:13 - 0:14         closing: section_close `]`
+0:14 - 1:0        line_ending
+0:14 - 0:15         `\n`
+1:0  - 2:0        variable
+1:0  - 1:1          name: variable_name
+1:0  - 1:1            name_text `x`
+1:1  - 1:2          operator: assignment_operator `=`
+1:2  - 1:3          value: value
+1:2  - 1:3            value_text `y`
+1:3  - 2:0          line_ending
+1:3  - 1:4            `\n`
+
+==================
+Section-only file
+:cst
+==================
+[core]
+---
+
+0:0 - 0:6   document
+0:0 - 0:6     section
+0:0 - 0:6       header: section_header
+0:0 - 0:1         opening: section_open `[`
+0:1 - 0:5         name: section_name
+0:1 - 0:5           name_text `core`
+0:5 - 0:6         closing: section_close `]`
+
+==================
 Section owns trailing header whitespace before EOF
 :cst
 ==================
@@ -208,13 +267,61 @@ x=y
 1:3 - 1:4           `\n`
 
 ==================
+Adjacent headers start independent sections
+:cst
+==================
+[core][other]
+x=y
+
+---
+
+0:0  - 2:0    document
+0:0  - 0:6      section
+0:0  - 0:6        header: section_header
+0:0  - 0:1          opening: section_open `[`
+0:1  - 0:5          name: section_name
+0:1  - 0:5            name_text `core`
+0:5  - 0:6          closing: section_close `]`
+0:6  - 2:0      section
+0:6  - 0:13       header: section_header
+0:6  - 0:7          opening: section_open `[`
+0:7  - 0:12         name: section_name
+0:7  - 0:12           name_text `other`
+0:12 - 0:13         closing: section_close `]`
+0:13 - 1:0        line_ending
+0:13 - 0:14         `\n`
+1:0  - 2:0        variable
+1:0  - 1:1          name: variable_name
+1:0  - 1:1            name_text `x`
+1:1  - 1:2          operator: assignment_operator `=`
+1:2  - 1:3          value: value
+1:2  - 1:3            value_text `y`
+1:3  - 2:0          line_ending
+1:3  - 1:4            `\n`
+
+==================
 Newline completes an invalid header and preserves the next variable
 ==================
 [x
 a=1
 ---
 
-(document (section header: (section_header opening: (section_open) name: (section_name (name_text)) issue: (syntax_issue (invalid_syntax (missing_section_close)))) (line_ending) (variable name: (variable_name (name_text)) operator: (assignment_operator) value: (value (value_text)))))
+(document
+  (section
+    header: (section_header
+      opening: (section_open)
+      name: (section_name
+        (name_text))
+      issue: (syntax_issue
+        (invalid_syntax
+          (missing_section_close))))
+    (line_ending)
+    (variable
+      name: (variable_name
+        (name_text))
+      operator: (assignment_operator)
+      value: (value
+        (value_text)))))
 
 ==================
 Unexpected header text includes its invalid whitespace
@@ -222,7 +329,16 @@ Unexpected header text includes its invalid whitespace
 [x y z]
 ---
 
-(document (section header: (section_header opening: (section_open) name: (section_name (name_text)) issue: (syntax_issue (invalid_syntax (unexpected_header_content))) closing: (section_close))))
+(document
+  (section
+    header: (section_header
+      opening: (section_open)
+      name: (section_name
+        (name_text))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_header_content)))
+      closing: (section_close))))
 
 ==================
 Invalid header whitespace preserves names, delimiters and later variables
@@ -237,40 +353,55 @@ z=w
   (section
     header: (section_header
       opening: (section_open)
-      issue: (syntax_issue (invalid_syntax (unexpected_header_content)))
-      name: (section_name (name_text))
-      issue: (syntax_issue (invalid_syntax (unexpected_header_content)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_header_content)))
+      name: (section_name
+        (name_text))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_header_content)))
       closing: (section_close))
     (variable
-      name: (variable_name (name_text))
+      name: (variable_name
+        (name_text))
       operator: (assignment_operator)
-      value: (value (value_text))
+      value: (value
+        (value_text))
       (line_ending)))
   (section
     header: (section_header
       opening: (section_open)
-      name: (section_name (name_text))
+      name: (section_name
+        (name_text))
       subsection: (subsection
         opening: (quote_open)
         (subsection_text)
         closing: (quote_close))
-      issue: (syntax_issue (invalid_syntax (unexpected_header_content)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_header_content)))
       closing: (section_close))
     (line_ending))
   (section
     header: (section_header
       opening: (section_open)
-      name: (section_name (name_text))
+      name: (section_name
+        (name_text))
       subsection: (subsection
         (subsection_separator)
         (subsection_text))
-      issue: (syntax_issue (invalid_syntax (unexpected_header_content)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (unexpected_header_content)))
       closing: (section_close))
     (line_ending)
     (variable
-      name: (variable_name (name_text))
+      name: (variable_name
+        (name_text))
       operator: (assignment_operator)
-      value: (value (value_text)))))
+      value: (value
+        (value_text)))))
 
 ==================
 Contiguous forbidden section name characters form one issue
@@ -427,72 +558,6 @@ Comment fixes whitespace after the name as invalid header content
 0:7  - 0:11         comment_text `tail`
 
 ==================
-Adjacent headers start independent sections
-:cst
-==================
-[core][other]
-x=y
-
----
-
-0:0  - 2:0    document
-0:0  - 0:6      section
-0:0  - 0:6        header: section_header
-0:0  - 0:1          opening: section_open `[`
-0:1  - 0:5          name: section_name
-0:1  - 0:5            name_text `core`
-0:5  - 0:6          closing: section_close `]`
-0:6  - 2:0      section
-0:6  - 0:13       header: section_header
-0:6  - 0:7          opening: section_open `[`
-0:7  - 0:12         name: section_name
-0:7  - 0:12           name_text `other`
-0:12 - 0:13         closing: section_close `]`
-0:13 - 1:0        line_ending
-0:13 - 0:14         `\n`
-1:0  - 2:0        variable
-1:0  - 1:1          name: variable_name
-1:0  - 1:1            name_text `x`
-1:1  - 1:2          operator: assignment_operator `=`
-1:2  - 1:3          value: value
-1:2  - 1:3            value_text `y`
-1:3  - 2:0          line_ending
-1:3  - 1:4            `\n`
-
-==================
-Whitespace between headers belongs to the preceding section
-:cst
-==================
-[core] [other]
-x=y
-
----
-
-0:0  - 2:0    document
-0:0  - 0:7      section
-0:0  - 0:6        header: section_header
-0:0  - 0:1          opening: section_open `[`
-0:1  - 0:5          name: section_name
-0:1  - 0:5            name_text `core`
-0:5  - 0:6          closing: section_close `]`
-0:7  - 2:0      section
-0:7  - 0:14       header: section_header
-0:7  - 0:8          opening: section_open `[`
-0:8  - 0:13         name: section_name
-0:8  - 0:13           name_text `other`
-0:13 - 0:14         closing: section_close `]`
-0:14 - 1:0        line_ending
-0:14 - 0:15         `\n`
-1:0  - 2:0        variable
-1:0  - 1:1          name: variable_name
-1:0  - 1:1            name_text `x`
-1:1  - 1:2          operator: assignment_operator `=`
-1:2  - 1:3          value: value
-1:2  - 1:3            value_text `y`
-1:3  - 2:0          line_ending
-1:3  - 1:4            `\n`
-
-==================
 Empty section name
 :cst
 ==================
@@ -616,7 +681,18 @@ EOF CR in a section name can complete CRLF
 [a
 ---
 
-(document (section header: (section_header opening: (section_open) name: (section_name (name_text) issue: (syntax_issue (incomplete_syntax (invalid_name_character)))) issue: (syntax_issue (incomplete_syntax (missing_section_close))))))
+(document
+  (section
+    header: (section_header
+      opening: (section_open)
+      name: (section_name
+        (name_text)
+        issue: (syntax_issue
+          (incomplete_syntax
+            (invalid_name_character))))
+      issue: (syntax_issue
+        (incomplete_syntax
+          (missing_section_close))))))
 
 ==================
 EOF can still turn whitespace after the name into a subsection separator

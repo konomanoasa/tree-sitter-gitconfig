@@ -6,9 +6,11 @@
       "title": "Gitconfig",
       "scope": "source.gitconfig",
       "path": ".",
-      "file-types": [".gitconfig", "gitconfig"],
-      "injection-regex": "^gitconfig$",
-      "highlights": "queries/highlights.scm"
+      "file-types": [".gitconfig"],
+      "highlights": "queries/highlights.scm",
+      "external-files": [
+        "src/tokens.h"
+      ]
     }
   ],
   "metadata": {

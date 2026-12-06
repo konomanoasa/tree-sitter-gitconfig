@@ -17,15 +17,17 @@
 [
   (subsection_text)
   (value_text)
+] @string
+
+[
   (quote_open)
   (quote_close)
-] @string
+] @punctuation.delimiter
 
 (assignment_operator) @operator
 
-[
-  (escape)
-  (line_continuation)
-] @string.escape
+(escape) @string.escape
+
+(line_continuation) @punctuation.special
 
 (subsection_separator) @punctuation.delimiter
