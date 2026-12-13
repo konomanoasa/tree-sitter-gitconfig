@@ -2,10 +2,17 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   applyEdits,
-  assertEditHistory,
   assertIncrementalEqualsFresh,
   parse,
 } from "./support/parser.js";
+
+// Replay edit prefixes because the CLI returns only the final CST.
+function assertEditHistory({ source, edits }) {
+  for (let count = 1; count <= edits.length; count++) {
+    const history = edits.slice(0, count);
+    assertIncrementalEqualsFresh(source, history, applyEdits(source, history));
+  }
+}
 
 const editCases = [
   {

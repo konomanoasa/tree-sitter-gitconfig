@@ -74,14 +74,4 @@ function owners(nodes) {
     .map(({ parent }) => nodes[parent].kind);
 }
 
-function leaves(source, nodes) {
-  const bytes = Buffer.from(source);
-  const parents = new Set(nodes.map(({ parent }) => parent));
-  return nodes.flatMap((node, index) =>
-    parents.has(index)
-      ? []
-      : [[node.kind, bytes.subarray(node.start, node.end).toString()]],
-  );
-}
-
-export { issues, leaves, owners, parseCst };
+export { issues, owners, parseCst };

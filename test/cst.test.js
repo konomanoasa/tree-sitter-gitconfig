@@ -4,8 +4,18 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { root } from "../scripts/tree-sitter.js";
 import nodeTypes from "../src/node-types.json" with { type: "json" };
-import { issues, leaves, owners, parseCst } from "./support/cst.js";
+import { issues, owners, parseCst } from "./support/cst.js";
 import { parse } from "./support/parser.js";
+
+function leaves(source, nodes) {
+  const bytes = Buffer.from(source);
+  const parents = new Set(nodes.map(({ parent }) => parent));
+  return nodes.flatMap((node, index) =>
+    parents.has(index)
+      ? []
+      : [[node.kind, bytes.subarray(node.start, node.end).toString()]],
+  );
+}
 
 function parseCorpus(text) {
   const sections = text.split("==================\n");
@@ -116,16 +126,11 @@ test("gitconfig: public issue nodes have one outcome and one reason leaf", () =>
   }
 });
 
-const largeInputCounts = {
-  sections: 10_000,
-};
-const largeInputCases = [
-  ["many sections", "[x]\na=1\n".repeat(largeInputCounts.sections), 0],
-];
-for (const [name, source, expectedIssues] of largeInputCases) {
-  test(`gitconfig: large input: ${name}`, () =>
-    assert.equal(issues(parse(source)).length, expectedIssues));
-}
+test("gitconfig: ten thousand successive sections and assignments parse without issues", () => {
+  const sectionCount = 10_000;
+  const source = "[x]\na=1\n".repeat(sectionCount);
+  assert.deepEqual(issues(parse(source)), []);
+});
 
 for (const [name, prefix, suffix, owner] of [
   ["section name", "[a", "b]", "section_name"],
