@@ -93,19 +93,13 @@ const trailingCrCases = [
   {
     name: "section name",
     source: "[a\r",
-    expected: [
-      ["incomplete_syntax", "invalid_name_character", 2, 3],
-      ["incomplete_syntax", "missing_section_close", 3, 3],
-    ],
+    expected: [["incomplete_syntax", "missing_section_close", 3, 3]],
     completed: [["invalid_syntax", "missing_section_close", 2, 2]],
   },
   {
     name: "legacy subsection name",
     source: "[a.b\r",
-    expected: [
-      ["incomplete_syntax", "invalid_name_character", 4, 5],
-      ["incomplete_syntax", "missing_section_close", 5, 5],
-    ],
+    expected: [["incomplete_syntax", "missing_section_close", 5, 5]],
     completed: [["invalid_syntax", "missing_section_close", 4, 4]],
   },
   {
@@ -129,11 +123,8 @@ const trailingCrCases = [
   {
     name: "value without an assignment operator before any section",
     source: "x \r",
-    expected: [
-      ["invalid_syntax", "missing_section_header", 0, 0],
-      ["incomplete_syntax", "missing_assignment_operator", 2, 2],
-    ],
-    completed: [["invalid_syntax", "missing_section_header", 0, 0]],
+    expected: [["incomplete_syntax", "missing_assignment_operator", 2, 2]],
+    completed: [],
   },
   {
     name: "value without an assignment operator on the header line",
@@ -170,7 +161,6 @@ const trailingCrCases = [
     source: "[a@\r",
     expected: [
       ["invalid_syntax", "invalid_name_character", 2, 3],
-      ["incomplete_syntax", "invalid_name_character", 3, 4],
       ["incomplete_syntax", "missing_section_close", 4, 4],
     ],
     completed: [
@@ -181,23 +171,26 @@ const trailingCrCases = [
   {
     name: "header whitespace before the final CR",
     source: "[a \r",
-    expected: [
-      ["invalid_syntax", "unexpected_header_content", 2, 3],
-      ["incomplete_syntax", "unexpected_header_content", 3, 4],
-      ["incomplete_syntax", "missing_section_close", 4, 4],
-    ],
+    expected: [["incomplete_syntax", "missing_section_close", 4, 4]],
     completed: [
       ["invalid_syntax", "unexpected_header_content", 2, 3],
       ["invalid_syntax", "missing_section_close", 3, 3],
     ],
   },
   {
+    name: "whitespace after the opening bracket",
+    source: "[ \r",
+    expected: [["incomplete_syntax", "missing_section_close", 3, 3]],
+    completed: [
+      ["invalid_syntax", "unexpected_header_content", 1, 2],
+      ["invalid_syntax", "missing_section_name", 2, 2],
+      ["invalid_syntax", "missing_section_close", 2, 2],
+    ],
+  },
+  {
     name: "CR-only line before any section",
     source: "\r",
-    expected: [
-      ["incomplete_syntax", "missing_section_header", 0, 0],
-      ["incomplete_syntax", "invalid_name_character", 0, 1],
-    ],
+    expected: [],
     completed: [],
   },
 ];

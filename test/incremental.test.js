@@ -6,7 +6,7 @@ import {
   parse,
 } from "./support/parser.js";
 
-// Replay edit prefixes because the CLI returns only the final CST.
+// The CLI returns only the final CST.
 function assertEditHistory({ source, edits }) {
   for (let count = 1; count <= edits.length; count++) {
     const history = edits.slice(0, count);
@@ -91,6 +91,22 @@ const editCases = [
     edits: [{ byte: 1, deleteBytes: 6, insert: "" }],
   },
   {
+    name: "a separator permits an empty section name before a quoted subsection",
+    source: '["x"]\nk=v',
+    edits: [
+      { byte: 1, deleteBytes: 0, insert: " " },
+      { byte: 1, deleteBytes: 1, insert: "" },
+    ],
+  },
+  {
+    name: "an assignment before a comment repairs a bare variable",
+    source: "[s]\nb # c",
+    edits: [
+      { byte: 5, deleteBytes: 0, insert: "=" },
+      { byte: 5, deleteBytes: 1, insert: "" },
+    ],
+  },
+  {
     name: "close a header",
     source: "[core",
     edits: [{ byte: 5, deleteBytes: 0, insert: "]" }],
@@ -147,12 +163,12 @@ const editCases = [
     ],
   },
   {
-    name: "remove a header and expose orphan variable",
+    name: "removing the first header transfers its variable to the document",
     source: "[x]\na=1",
     edits: [{ byte: 0, deleteBytes: 4, insert: "" }],
   },
   {
-    name: "insert a section before an orphan",
+    name: "inserting the first header transfers the variable to its section",
     source: "a=1",
     edits: [{ byte: 0, deleteBytes: 0, insert: "[x]\n" }],
   },
@@ -170,6 +186,25 @@ const editCases = [
     name: "split CRLF",
     source: "[x]\r\na=1",
     edits: [{ byte: 4, deleteBytes: 1, insert: "" }],
+  },
+  {
+    name: "move a lone CR across an assignment operator",
+    source: "[x]\na\r=b",
+    edits: [
+      { byte: 5, deleteBytes: 1, insert: "" },
+      { byte: 6, deleteBytes: 0, insert: "\r" },
+      { byte: 5, deleteBytes: 1, insert: "" },
+    ],
+  },
+  {
+    name: "extend a value after a backslash at EOF",
+    source: "[x]\na=b\\",
+    edits: [
+      { byte: 8, deleteBytes: 0, insert: "\n  c" },
+      { byte: 8, deleteBytes: 1, insert: "n" },
+      { byte: 8, deleteBytes: 4, insert: "" },
+      { byte: 6, deleteBytes: 0, insert: '"' },
+    ],
   },
   {
     name: "move header between sections",

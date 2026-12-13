@@ -105,10 +105,6 @@
           "named": true
         },
         {
-          "type": "missing_section_header",
-          "named": true
-        },
-        {
           "type": "missing_section_name",
           "named": true
         },
@@ -144,10 +140,6 @@
           "named": true
         },
         {
-          "type": "invalid_subsection_character",
-          "named": true
-        },
-        {
           "type": "missing_assignment_operator",
           "named": true
         },
@@ -157,10 +149,6 @@
         },
         {
           "type": "missing_section_close",
-          "named": true
-        },
-        {
-          "type": "missing_section_header",
           "named": true
         },
         {
@@ -586,10 +574,6 @@
     "named": true
   },
   {
-    "type": "invalid_subsection_character",
-    "named": true
-  },
-  {
     "type": "line_continuation",
     "named": true
   },
@@ -607,10 +591,6 @@
   },
   {
     "type": "missing_section_close",
-    "named": true
-  },
-  {
-    "type": "missing_section_header",
     "named": true
   },
   {

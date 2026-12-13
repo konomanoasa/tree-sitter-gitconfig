@@ -180,11 +180,11 @@ Blank line
 Blank final line
 :cst
 ==================
- 	
+ 	
 ---
 
-0:0 - 0:2   document
-0:0 - 0:2     blank_line ` \t`
+0:0 - 0:3   document
+0:0 - 0:3     blank_line ` \t\r`
 
 ==================
 Initial BOM is excluded before a section

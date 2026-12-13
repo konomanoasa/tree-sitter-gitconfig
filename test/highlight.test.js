@@ -245,14 +245,15 @@ const finalCaptureCases = [
   },
   {
     name: "incomplete escape has no capture",
-    source: "[x] a=b\\",
+    source: '[x] a="b\\',
     captures: [
       [0, 1, "punctuation.bracket"],
       [1, 2, "type"],
       [2, 3, "punctuation.bracket"],
       [4, 5, "property"],
       [5, 6, "operator"],
-      [6, 7, "string"],
+      [6, 7, "punctuation.delimiter"],
+      [7, 8, "string"],
     ],
   },
   {

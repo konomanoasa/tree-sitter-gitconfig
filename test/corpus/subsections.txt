@@ -358,41 +358,6 @@ Empty subsection
 0:11 - 0:12         `\n`
 
 ==================
-Missing section names preserve subsections without separator issues
-==================
-["x"]
-[ "y"]
----
-
-(document
-  (section
-    header: (section_header
-      opening: (section_open)
-      issue: (syntax_issue
-        (invalid_syntax
-          (missing_section_name)))
-      subsection: (subsection
-        opening: (quote_open)
-        (subsection_text)
-        closing: (quote_close))
-      closing: (section_close))
-    (line_ending))
-  (section
-    header: (section_header
-      opening: (section_open)
-      issue: (syntax_issue
-        (invalid_syntax
-          (unexpected_header_content)))
-      issue: (syntax_issue
-        (invalid_syntax
-          (missing_section_name)))
-      subsection: (subsection
-        opening: (quote_open)
-        (subsection_text)
-        closing: (quote_close))
-      closing: (section_close))))
-
-==================
 Contiguous forbidden legacy subsection characters form one issue
 :cst
 ==================
@@ -412,29 +377,6 @@ Contiguous forbidden legacy subsection characters form one issue
 0:3 - 0:5               invalid_name_character `@@`
 0:5 - 0:6           subsection_text `y`
 0:6 - 0:7         closing: section_close `]`
-
-==================
-Contiguous NUL characters in a subsection form one issue
-:cst
-==================
-[x "a  b"]
----
-
-0:0  - 0:10   document
-0:0  - 0:10     section
-0:0  - 0:10       header: section_header
-0:0  - 0:1          opening: section_open `[`
-0:1  - 0:2          name: section_name
-0:1  - 0:2            name_text `x`
-0:3  - 0:9          subsection: subsection
-0:3  - 0:4            opening: quote_open `\"`
-0:4  - 0:5            subsection_text `a`
-0:5  - 0:7            issue: syntax_issue
-0:5  - 0:7              invalid_syntax
-0:5  - 0:7                invalid_subsection_character `\0\0`
-0:7  - 0:8            subsection_text `b`
-0:8  - 0:9            closing: quote_close `\"`
-0:9  - 0:10         closing: section_close `]`
 
 ==================
 Whitespace after a quoted subsection is header content
@@ -510,12 +452,6 @@ Subsection after whitespace without a section name
 0:0 - 0:7     section
 0:0 - 0:7       header: section_header
 0:0 - 0:1         opening: section_open `[`
-0:1 - 0:3         issue: syntax_issue
-0:1 - 0:3           invalid_syntax
-0:1 - 0:3             unexpected_header_content ` \t`
-0:3 - 0:3         issue: syntax_issue
-0:3 - 0:3           invalid_syntax
-0:3 - 0:3             missing_section_name
 0:3 - 0:6         subsection: subsection
 0:3 - 0:4           opening: quote_open `\"`
 0:4 - 0:5           subsection_text `x`
@@ -569,27 +505,23 @@ Subsection without separator
 0:5 - 0:6         closing: section_close `]`
 
 ==================
-Subsection NUL
+NUL characters in a subsection remain text
 :cst
 ==================
-[x "a b"]
+[x "a  b"]
 ---
 
-0:0 - 0:9   document
-0:0 - 0:9     section
-0:0 - 0:9       header: section_header
-0:0 - 0:1         opening: section_open `[`
-0:1 - 0:2         name: section_name
-0:1 - 0:2           name_text `x`
-0:3 - 0:8         subsection: subsection
-0:3 - 0:4           opening: quote_open `\"`
-0:4 - 0:5           subsection_text `a`
-0:5 - 0:6           issue: syntax_issue
-0:5 - 0:6             invalid_syntax
-0:5 - 0:6               invalid_subsection_character `\0`
-0:6 - 0:7           subsection_text `b`
-0:7 - 0:8           closing: quote_close `\"`
-0:8 - 0:9         closing: section_close `]`
+0:0  - 0:10   document
+0:0  - 0:10     section
+0:0  - 0:10       header: section_header
+0:0  - 0:1          opening: section_open `[`
+0:1  - 0:2          name: section_name
+0:1  - 0:2            name_text `x`
+0:3  - 0:9          subsection: subsection
+0:3  - 0:4            opening: quote_open `\"`
+0:4  - 0:8            subsection_text `a\0\0b`
+0:8  - 0:9            closing: quote_close `\"`
+0:9  - 0:10         closing: section_close `]`
 
 ==================
 Header junk
@@ -643,7 +575,7 @@ Newline ends subsection escape and two delimiters
 0:6 - 0:7         `\n`
 
 ==================
-Escape cannot hide subsection NUL
+Subsection escape retains NUL
 :cst
 ==================
 [x "a\ b"]
@@ -658,9 +590,7 @@ Escape cannot hide subsection NUL
 0:3  - 0:9          subsection: subsection
 0:3  - 0:4            opening: quote_open `\"`
 0:4  - 0:5            subsection_text `a`
-0:6  - 0:7            issue: syntax_issue
-0:6  - 0:7              invalid_syntax
-0:6  - 0:7                invalid_subsection_character `\0`
+0:5  - 0:7            escape `\\\0`
 0:7  - 0:8            subsection_text `b`
 0:8  - 0:9            closing: quote_close `\"`
 0:9  - 0:10         closing: section_close `]`

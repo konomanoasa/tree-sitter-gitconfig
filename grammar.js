@@ -6,11 +6,6 @@ const issueKinds = [
   ["invalid_encoding", "invalid_syntax", "invalid_encoding"],
   ["invalid_name_character", "invalid_syntax", "invalid_name_character"],
   ["incomplete_name_character", "incomplete_syntax", "invalid_name_character"],
-  [
-    "invalid_subsection_character",
-    "invalid_syntax",
-    "invalid_subsection_character",
-  ],
   ["invalid_escape", "invalid_syntax", "invalid_escape"],
   ["ended_escape", "invalid_syntax", "incomplete_escape"],
   ["incomplete_escape", "incomplete_syntax", "incomplete_escape"],
@@ -28,7 +23,6 @@ const issueKinds = [
     "unexpected_header_content",
   ],
   ...missingKinds("assignment_operator"),
-  ...missingKinds("section_header"),
 ];
 const issueRules = Object.fromEntries(
   issueKinds.flatMap(([token, outcome, reason]) => [
@@ -42,13 +36,15 @@ const issues = ($, ...names) => names.map((name) => issue($, name));
 const missing = ($, name) =>
   choice(issue($, `missing_${name}`), issue($, `incomplete_${name}`));
 const nameContent = ($, text) =>
-  choice(
-    text,
-    ...issues(
-      $,
-      "invalid_name_character",
-      "incomplete_name_character",
-      "invalid_encoding",
+  repeat1(
+    choice(
+      text,
+      ...issues(
+        $,
+        "invalid_name_character",
+        "incomplete_name_character",
+        "invalid_encoding",
+      ),
     ),
   );
 const valuePieces = ($) => [
@@ -58,7 +54,6 @@ const valuePieces = ($) => [
   ...issues($, "invalid_encoding", "invalid_escape", "incomplete_escape"),
   $._escape_prefix,
 ];
-
 export default grammar({
   name: "gitconfig",
   externals: ($) => [
@@ -68,10 +63,6 @@ export default grammar({
     $._variable_start,
     $._comment_start,
     $._comment_end,
-    $._name_start,
-    $._name_end,
-    $._value_start,
-    $._value_end,
     $._layout,
     $._eof,
     $.line_ending,
@@ -91,21 +82,13 @@ export default grammar({
     $._header_tail_start,
     $._header_separator,
     $.subsection_separator,
-    $._subsection_end,
     ...issueKinds.map(([name]) => $[`_${name}`]),
     $._error_sentinel,
   ],
   extras: ($) => [$._line_start, $._layout, $._unmatchable],
   rules: {
     document: ($) =>
-      repeat(
-        choice(
-          $.section,
-          $.blank_line,
-          $.comment,
-          alias($._orphan_variable, $.variable),
-        ),
-      ),
+      repeat(choice($.section, $.blank_line, $.comment, $.variable)),
     section: ($) =>
       prec.right(
         seq(
@@ -126,14 +109,28 @@ export default grammar({
     section_header: ($) =>
       seq(
         field("opening", $.section_open),
-        optional(issue($, "unexpected_header_content")),
-        choice(field("name", $.section_name), missing($, "section_name")),
+        repeat(
+          choice(
+            ...issues(
+              $,
+              "unexpected_header_content",
+              "incomplete_header_content",
+            ),
+          ),
+        ),
+        optional(
+          choice(field("name", $.section_name), missing($, "section_name")),
+        ),
         optional(
           seq(
             optional(issue($, "missing_subsection_separator")),
             field("subsection", $.subsection),
           ),
         ),
+        $._header_tail,
+      ),
+    _header_tail: ($) =>
+      seq(
         $._header_tail_start,
         repeat(
           choice(
@@ -147,43 +144,35 @@ export default grammar({
         ),
         choice(field("closing", $.section_close), missing($, "section_close")),
       ),
-    section_name: ($) => $._name,
-    variable_name: ($) => $._name,
-    _name: ($) =>
-      seq($._name_start, repeat1(nameContent($, $.name_text)), $._name_end),
+    section_name: ($) => nameContent($, $.name_text),
+    variable_name: ($) => nameContent($, $.name_text),
     subsection: ($) =>
       choice(
-        $._quoted_subsection,
         seq(
           $.subsection_separator,
-          repeat(nameContent($, $.subsection_text)),
-          $._subsection_end,
+          optional(nameContent($, $.subsection_text)),
         ),
-      ),
-    _quoted_subsection: ($) =>
-      seq(
-        field("opening", $.quote_open),
-        repeat(
-          choice(
-            $.subsection_text,
-            $.escape,
-            ...issues(
-              $,
-              "invalid_encoding",
-              "invalid_subsection_character",
-              "ended_escape",
-              "incomplete_escape",
+        seq(
+          field("opening", $.quote_open),
+          repeat(
+            choice(
+              $.subsection_text,
+              $.escape,
+              ...issues(
+                $,
+                "invalid_encoding",
+                "ended_escape",
+                "incomplete_escape",
+              ),
+              $._escape_prefix,
             ),
-            $._escape_prefix,
           ),
+          choice(field("closing", $.quote_close), missing($, "quote_close")),
         ),
-        choice(field("closing", $.quote_close), missing($, "quote_close")),
       ),
-    variable: ($) => seq($._variable_start, $._variable_content),
-    _orphan_variable: ($) =>
-      seq($._variable_start, missing($, "section_header"), $._variable_content),
-    _variable_content: ($) =>
+    variable: ($) =>
       seq(
+        $._variable_start,
         choice(
           field("name", $.variable_name),
           issue($, "missing_variable_name"),
@@ -200,12 +189,7 @@ export default grammar({
         optional($.comment),
         choice($.line_ending, $._eof),
       ),
-    value: ($) =>
-      seq(
-        $._value_start,
-        repeat1(choice($.quoted_value, ...valuePieces($))),
-        $._value_end,
-      ),
+    value: ($) => repeat1(choice($.quoted_value, ...valuePieces($))),
     quoted_value: ($) =>
       seq(
         field("opening", $.quote_open),
@@ -217,8 +201,7 @@ export default grammar({
         $._comment_start,
         $.comment_marker,
         repeat(choice($.comment_text, issue($, "invalid_encoding"))),
-        optional($.line_ending),
-        $._comment_end,
+        choice($.line_ending, $._comment_end),
       ),
     blank_line: ($) => seq($._blank_start, choice($.line_ending, $._eof)),
     _unmatchable: () => token(seq(/[\s\S]/, /[^\s\S]/)),
