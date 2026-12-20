@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import language from "@konomanoasa/tree-sitter-gitconfig";
+import Parser from "tree-sitter";
 import { root } from "../scripts/tree-sitter.js";
 import nodeTypes from "../src/node-types.json" with { type: "json" };
 import { issues, owners, parseCst } from "./support/cst.js";
@@ -228,5 +230,22 @@ test("gitconfig: CST helpers reject truncated roots and native recovery nodes", 
   for (const kind of ["ERROR", "MISSING"]) {
     const text = `0:0 - 0:1   document\n0:0 - 0:1     ${kind}`;
     assert.throws(() => parseCst(text, "a"));
+  }
+});
+
+test("UTF-16 buffer boundaries preserve the source text of each leaf", () => {
+  const parser = new Parser();
+  parser.setLanguage(language);
+  for (const [source, expected] of [
+    ["#a日本😀éz\n", "a日本😀éz"],
+    ['[x]\nkey = "a😀b"\n', "a😀b"],
+  ]) {
+    const index = source.search(/[\ud800-\udbff]/);
+    for (let bufferSize = 2; bufferSize <= index + 2; bufferSize++) {
+      const root = parser.parse(source, null, { bufferSize }).rootNode;
+      assert.equal(root.hasError, false, source);
+      assert.equal(root.descendantForIndex(index).text, expected, source);
+      assert.equal(root.descendantsOfType("invalid_syntax").length, 0, source);
+    }
   }
 });

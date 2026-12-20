@@ -52,8 +52,9 @@ init_mock_lexer(struct MockLexer *mock, const int32_t *input, size_t length) {
   };
 }
 
-#include "../src/parser.c"
 #include "../src/scanner.c"
+#include "../src/parser.c"
+#undef TOKEN_COUNT
 
 #ifdef TREE_SITTER_REUSE_ALLOCATOR
 static size_t reuse_live_allocations;
@@ -146,7 +147,7 @@ static void test_lifecycle_and_serialization_round_trip(void) {
 static void test_disabled_and_recovery_scans_preserve_state(void) {
   const int32_t input[] = {'a', '=', 'b'};
   for (unsigned recovery = 0; recovery <= 1; recovery += 1) {
-    bool valid_symbols[ERROR_SENTINEL + 1] = {false};
+    bool valid_symbols[TOKEN_COUNT] = {false};
     for (unsigned symbol = 0; symbol <= ERROR_SENTINEL; symbol += 1) {
       valid_symbols[symbol] = recovery != 0;
     }
@@ -180,7 +181,7 @@ static void test_restored_comment_state_preserves_token_ranges(void) {
   };
   Scanner scanner = {0};
   for (size_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
-    bool valid_symbols[ERROR_SENTINEL + 1] = {false};
+    bool valid_symbols[TOKEN_COUNT] = {false};
     valid_symbols[cases[index].token] = true;
     struct MockLexer mock;
     init_mock_lexer(
@@ -220,7 +221,7 @@ static void test_line_ending_discards_finished_line_state(void) {
     {COMMENT, START, COMMENT_ENDING},
   };
   for (size_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
-    bool valid_symbols[ERROR_SENTINEL + 1] = {false};
+    bool valid_symbols[TOKEN_COUNT] = {false};
     valid_symbols[LINE_ENDING] = true;
     Scanner scanner = {
       .position = 4,
@@ -265,7 +266,7 @@ static void test_reuse_allocator_failure_and_cleanup(void) {
 static void test_missing_scanner_state_is_memory_safe(void) {
   struct MockLexer mock;
   init_mock_lexer(&mock, NULL, 0);
-  bool valid[ERROR_SENTINEL + 1] = {false};
+  bool valid[TOKEN_COUNT] = {false};
   char buffer[TREE_SITTER_SERIALIZATION_BUFFER_SIZE];
   assert(tree_sitter_gitconfig_external_scanner_serialize(NULL, buffer) == 0);
   tree_sitter_gitconfig_external_scanner_deserialize(NULL, NULL, 0);

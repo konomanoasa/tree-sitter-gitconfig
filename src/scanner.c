@@ -93,8 +93,18 @@ static bool text_boundary(const Scanner *s, int32_t c) {
   return at_end(s) || c == '"' || c == '\\' || undecodable(c);
 }
 
-static void advance(Scanner *s, TSLexer *lexer) {
+static int32_t take_scalar(TSLexer *lexer) {
+  int32_t first = lexer->lookahead;
   lexer->advance(lexer, false);
+  if (first < 0xd800 || first > 0xdfff) return first;
+  int32_t low = lexer->lookahead;
+  if (first > 0xdbff || low < 0xdc00 || low > 0xdfff) return -1;
+  lexer->advance(lexer, false);
+  return 0x10000 + ((first - 0xd800) << 10) + (low - 0xdc00);
+}
+
+static void advance(Scanner *s, TSLexer *lexer) {
+  take_scalar(lexer);
   s->position++;
 }
 
@@ -151,7 +161,6 @@ static bool start_line(Scanner *s, TSLexer *lexer, const bool *valid) {
   return emit(lexer, valid, LINE_START);
 }
 
-// Stale offsets prevent reuse of later lines.
 static bool
 finish_line(Scanner *s, TSLexer *lexer, const bool *valid, enum Token token) {
   while (s->position < s->line_end) advance(s, lexer);
@@ -308,8 +317,26 @@ static bool quoted_piece(Scanner *s, TSLexer *lexer, const bool *valid) {
   }
   if (c == '\\') return escape(s, lexer, valid);
   s->value_started = true;
-  if (undecodable(c)) return invalid_run(s, lexer, valid);
-  while (!text_boundary(s, lexer->lookahead)) advance(s, lexer);
+  bool text = false;
+  while (
+    !text_boundary(s, lexer->lookahead) ||
+    (lexer->lookahead >= 0xd800 && lexer->lookahead <= 0xdbff)
+  ) {
+    if (undecodable(lexer->lookahead)) {
+      if (text) lexer->mark_end(lexer);
+      if (take_scalar(lexer) < 0) {
+        if (text)
+          return emit(lexer, valid, subsection ? SUBSECTION_TEXT : VALUE_TEXT);
+        s->position++;
+        if (undecodable(lexer->lookahead)) return invalid_run(s, lexer, valid);
+        lexer->mark_end(lexer);
+        return emit(lexer, valid, INVALID_ENCODING);
+      }
+      s->position++;
+    } else advance(s, lexer);
+    text = true;
+  }
+  if (!text && undecodable(c)) return invalid_run(s, lexer, valid);
   lexer->mark_end(lexer);
   return emit(lexer, valid, subsection ? SUBSECTION_TEXT : VALUE_TEXT);
 }
@@ -440,12 +467,17 @@ static bool scan(Scanner *s, TSLexer *lexer, const bool *valid) {
         return end_line(s, lexer, valid);
       case COMMENT:
         if (valid[COMMENT_MARKER]) return take(s, lexer, valid, COMMENT_MARKER);
-        if (undecodable(c)) return invalid_run(s, lexer, valid);
         if (!at_end(s)) {
-          while (!at_end(s) && !undecodable(lexer->lookahead))
-            advance(s, lexer);
-          lexer->mark_end(lexer);
-          return emit(lexer, valid, COMMENT_TEXT);
+          const uint32_t start = s->position;
+          bool invalid = false;
+          while (s->position < s->content_end) {
+            bool bad = take_scalar(lexer) < 0;
+            if (s->position != start && bad != invalid) break;
+            invalid = bad;
+            s->position++;
+            lexer->mark_end(lexer);
+          }
+          return emit(lexer, valid, invalid ? INVALID_ENCODING : COMMENT_TEXT);
         }
         s->mode = COMMENT_ENDING;
         if (s->comment_return == START && !lexer->eof(lexer))
