@@ -1,5 +1,5 @@
 NAME := tree-sitter-gitconfig
-VERSION := 0.10.0
+VERSION := 0.10.1
 DESCRIPTION := Tree-sitter grammar for gitconfig.
 HOMEPAGE_URL := https://github.com/konomanoasa/tree-sitter-gitconfig
 
