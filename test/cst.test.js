@@ -233,19 +233,123 @@ test("gitconfig: CST helpers reject truncated roots and native recovery nodes", 
   }
 });
 
-test("UTF-16 buffer boundaries preserve the source text of each leaf", () => {
-  const parser = new Parser();
-  parser.setLanguage(language);
-  for (const [source, expected] of [
-    ["#a日本😀éz\n", "a日本😀éz"],
-    ['[x]\nkey = "a😀b"\n', "a😀b"],
-  ]) {
-    const index = source.search(/[\ud800-\udbff]/);
-    for (let bufferSize = 2; bufferSize <= index + 2; bufferSize++) {
-      const root = parser.parse(source, null, { bufferSize }).rootNode;
-      assert.equal(root.hasError, false, source);
-      assert.equal(root.descendantForIndex(index).text, expected, source);
-      assert.equal(root.descendantsOfType("invalid_syntax").length, 0, source);
-    }
+for (const { name, source, expected } of [
+  {
+    name: "one quoted value with an invalid escape",
+    source: 'a="b\\q"',
+    expected: { value: null, quoted: [4, 6] },
+  },
+  {
+    name: "one unclosed quoted value",
+    source: 'a="b',
+    expected: { value: null, quoted: [4, 4] },
+  },
+  {
+    name: "a value issue after a quoted value with its own issue",
+    source: 'a="\\q"\\w',
+    expected: { value: [6, 8], quoted: [3, 5] },
+  },
+  {
+    name: "a value issue before a quoted value without issues",
+    source: 'a=\\q"b"',
+    expected: { value: [2, 4], quoted: null },
+  },
+]) {
+  test(`gitconfig: the issue field finds only the direct child in ${name}`, () => {
+    const parser = new Parser();
+    parser.setLanguage(language);
+    const [value] = parser.parse(source).rootNode.descendantsOfType("value");
+    const [quoted] = value.descendantsOfType("quoted_value");
+    const issueRange = (node) => {
+      const child = node.childForFieldName("issue");
+      return child && [child.startIndex, child.endIndex];
+    };
+    assert.deepEqual(
+      { value: issueRange(value), quoted: issueRange(quoted) },
+      expected,
+    );
+  });
+}
+
+function terminals(node) {
+  return node.childCount
+    ? node.children.flatMap(terminals)
+    : [[node.type, node.startIndex, node.endIndex]];
+}
+
+for (const { name, source, expected } of [
+  {
+    name: "one comment body",
+    source: "#a日本😀éz\n",
+    expected: [
+      ["comment_marker", 0, 1],
+      ["comment_text", 1, 8],
+      ["line_ending", 8, 9],
+    ],
+  },
+  {
+    name: "a section name and legacy subsection",
+    source: "[a😀.b😀\ud83d\ud83d]",
+    expected: [
+      ["section_open", 0, 1],
+      ["name_text", 1, 2],
+      ["invalid_name_character", 2, 4],
+      ["subsection_separator", 4, 5],
+      ["subsection_text", 5, 6],
+      ["invalid_name_character", 6, 8],
+      ["invalid_encoding", 8, 10],
+      ["section_close", 10, 11],
+    ],
+  },
+  {
+    name: "a quoted subsection and header content",
+    source: '[x "a😀\\😀"😀\ud83d]',
+    expected: [
+      ["section_open", 0, 1],
+      ["name_text", 1, 2],
+      ["quote_open", 3, 4],
+      ["subsection_text", 4, 7],
+      ["escape", 7, 10],
+      ["quote_close", 10, 11],
+      ["unexpected_header_content", 11, 13],
+      ["invalid_encoding", 13, 14],
+      ["section_close", 14, 15],
+    ],
+  },
+  {
+    name: "a variable name and value",
+    source: "a😀\ud83d=b😀 😀 #",
+    expected: [
+      ["name_text", 0, 1],
+      ["invalid_name_character", 1, 3],
+      ["invalid_encoding", 3, 4],
+      ["assignment_operator", 4, 5],
+      ["value_text", 5, 11],
+      ["comment_marker", 12, 13],
+    ],
+  },
+  {
+    name: "a quoted value and escaped character",
+    source: 'a="b😀"\\😀 \ud83d\ud83d',
+    expected: [
+      ["name_text", 0, 1],
+      ["assignment_operator", 1, 2],
+      ["quote_open", 2, 3],
+      ["value_text", 3, 6],
+      ["quote_close", 6, 7],
+      ["invalid_escape", 7, 10],
+      ["value_text", 10, 11],
+      ["invalid_encoding", 11, 13],
+    ],
+  },
+]) {
+  for (const bufferSize of [2, 3]) {
+    test(`gitconfig: UTF-16 input with bufferSize ${bufferSize} preserves ${name}`, () => {
+      const parser = new Parser();
+      parser.setLanguage(language);
+      const { rootNode } = parser.parse(source, null, { bufferSize });
+      assert.equal(rootNode.hasError, false);
+      assert.deepEqual(terminals(rootNode), expected);
+    });
   }
-});
+}

@@ -47,13 +47,14 @@ const nameContent = ($, text) =>
       ),
     ),
   );
-const valuePieces = ($) => [
+const valueText = ($) => [
   $.value_text,
   $.escape,
   $.line_continuation,
-  ...issues($, "invalid_encoding", "invalid_escape", "incomplete_escape"),
   $._escape_prefix,
 ];
+const valueIssues = ($) =>
+  issues($, "invalid_encoding", "invalid_escape", "incomplete_escape");
 export default grammar({
   name: "gitconfig",
   externals: ($) => [
@@ -189,11 +190,18 @@ export default grammar({
         optional($.comment),
         choice($.line_ending, $._eof),
       ),
-    value: ($) => repeat1(choice($.quoted_value, ...valuePieces($))),
+    value: ($) =>
+      choice(
+        seq($._value_parts, repeat($._value_issue)),
+        repeat1($._value_issue),
+      ),
+    _value_parts: ($) => repeat1(choice($.quoted_value, ...valueText($))),
+    _value_issue: ($) =>
+      seq(choice(...valueIssues($)), optional($._value_parts)),
     quoted_value: ($) =>
       seq(
         field("opening", $.quote_open),
-        repeat(choice(...valuePieces($))),
+        repeat(choice(...valueText($), ...valueIssues($))),
         choice(field("closing", $.quote_close), missing($, "quote_close")),
       ),
     comment: ($) =>

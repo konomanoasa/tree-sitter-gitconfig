@@ -31,10 +31,6 @@ typedef struct {
 
 typedef char scanner_fits_inline_state[sizeof(Scanner) == 24 ? 1 : -1];
 
-static bool undecodable(int32_t c) {
-  return c < 0 || (c >= 0xd800 && c <= 0xdfff);
-}
-
 static bool at_end(const Scanner *s) {
   return s->position == s->content_end;
 }
@@ -84,13 +80,42 @@ static bool name_character(const Scanner *s, int32_t c) {
   return digit(c) || c == '-' || c == '.';
 }
 
-static bool header_junk(const Scanner *s, int32_t c) {
-  if (at_end(s) || trailing_cr(s, c)) return false;
-  return !comment(c) && c != ']' && !undecodable(c);
+static bool text_boundary(const Scanner *s, int32_t c) {
+  if (at_end(s)) return true;
+  switch ((enum Mode)s->mode) {
+    case HEADER_NAME:
+    case LEGACY_SUBSECTION:
+    case VARIABLE_NAME:
+      return name_boundary(s, c) || trailing_cr(s, c);
+    case HEADER_TAIL:
+      return comment(c) || c == ']' || trailing_cr(s, c);
+    case SUBSECTION:
+    case QUOTED_VALUE:
+      return c == '"' || c == '\\';
+    case VALUE:
+      return comment(c) || c == '"' || c == '\\';
+    default:
+      return false;
+  }
 }
 
-static bool text_boundary(const Scanner *s, int32_t c) {
-  return at_end(s) || c == '"' || c == '\\' || undecodable(c);
+static enum Token text_token(const Scanner *s, int32_t c) {
+  if (c < 0) return INVALID_ENCODING;
+  switch ((enum Mode)s->mode) {
+    case HEADER_NAME:
+    case VARIABLE_NAME:
+      return name_character(s, c) ? NAME_TEXT : INVALID_NAME_CHARACTER;
+    case LEGACY_SUBSECTION:
+      return name_character(s, c) ? SUBSECTION_TEXT : INVALID_NAME_CHARACTER;
+    case HEADER_TAIL:
+      return UNEXPECTED_HEADER_CONTENT;
+    case SUBSECTION:
+      return SUBSECTION_TEXT;
+    case COMMENT:
+      return COMMENT_TEXT;
+    default:
+      return VALUE_TEXT;
+  }
 }
 
 static int32_t take_scalar(TSLexer *lexer) {
@@ -114,7 +139,6 @@ static void skip_spaces(Scanner *s, TSLexer *lexer) {
 
 static bool emit(TSLexer *lexer, const bool *valid, enum Token token) {
   if (!valid[token]) return false;
-  if (lexer->lookahead > 0x7f) lexer->advance(lexer, false);
   lexer->result_symbol = token;
   return true;
 }
@@ -124,18 +148,38 @@ absent(TSLexer *lexer, enum Token missing, enum Token incomplete) {
   return lexer->eof(lexer) ? incomplete : missing;
 }
 
-static bool invalid_run(Scanner *s, TSLexer *lexer, const bool *valid) {
-  do advance(s, lexer);
-  while (undecodable(lexer->lookahead));
-  lexer->mark_end(lexer);
-  return emit(lexer, valid, INVALID_ENCODING);
-}
-
 static bool
 take(Scanner *s, TSLexer *lexer, const bool *valid, enum Token token) {
   advance(s, lexer);
   lexer->mark_end(lexer);
   return emit(lexer, valid, token);
+}
+
+static bool
+extend(Scanner *s, TSLexer *lexer, const bool *valid, enum Token token) {
+  for (;;) {
+    lexer->mark_end(lexer);
+    if (token == VALUE_TEXT && s->mode == VALUE && space(s, lexer->lookahead)) {
+      const uint32_t end = s->position;
+      skip_spaces(s, lexer);
+      if (ended(s, lexer->lookahead)) {
+        s->position = end;
+        break;
+      }
+      lexer->mark_end(lexer);
+    }
+    if (text_boundary(s, lexer->lookahead)) break;
+    if (text_token(s, take_scalar(lexer)) != token) break;
+    s->position++;
+  }
+  return emit(lexer, valid, token);
+}
+
+static bool text(Scanner *s, TSLexer *lexer, const bool *valid) {
+  const enum Token token = text_token(s, take_scalar(lexer));
+  s->first = false;
+  s->position++;
+  return extend(s, lexer, valid, token);
 }
 
 static bool layout(Scanner *s, TSLexer *lexer, const bool *valid) {
@@ -221,23 +265,10 @@ static bool open_header(Scanner *s, TSLexer *lexer, const bool *valid) {
   return emit(lexer, valid, SECTION_OPEN);
 }
 
-static bool
-name_piece(Scanner *s, TSLexer *lexer, const bool *valid, enum Token text) {
-  const int32_t c = lexer->lookahead;
-  const bool valid_name = name_character(s, c);
-  s->first = false;
-  if (undecodable(c)) return invalid_run(s, lexer, valid);
-  if (trailing_cr(s, c))
+static bool name_piece(Scanner *s, TSLexer *lexer, const bool *valid) {
+  if (trailing_cr(s, lexer->lookahead))
     return take(s, lexer, valid, INCOMPLETE_NAME_CHARACTER);
-  do advance(s, lexer);
-  while (
-    !name_boundary(s, lexer->lookahead) &&
-    !undecodable(lexer->lookahead) &&
-    name_character(s, lexer->lookahead) == valid_name &&
-    !trailing_cr(s, lexer->lookahead)
-  );
-  lexer->mark_end(lexer);
-  return emit(lexer, valid, valid_name ? text : INVALID_NAME_CHARACTER);
+  return text(s, lexer, valid);
 }
 
 static bool header_space(Scanner *s, TSLexer *lexer, const bool *valid) {
@@ -259,15 +290,6 @@ static bool header_space(Scanner *s, TSLexer *lexer, const bool *valid) {
   return emit(lexer, valid, LAYOUT);
 }
 
-static bool header_content(Scanner *s, TSLexer *lexer, const bool *valid) {
-  if (trailing_cr(s, lexer->lookahead))
-    return take(s, lexer, valid, INCOMPLETE_HEADER_CONTENT);
-  do advance(s, lexer);
-  while (header_junk(s, lexer->lookahead));
-  lexer->mark_end(lexer);
-  return emit(lexer, valid, UNEXPECTED_HEADER_CONTENT);
-}
-
 static bool header_tail(Scanner *s, TSLexer *lexer, const bool *valid) {
   const int32_t c = lexer->lookahead;
   if (ended(s, c)) {
@@ -282,8 +304,9 @@ static bool header_tail(Scanner *s, TSLexer *lexer, const bool *valid) {
     s->mode = AFTER_HEADER;
     return take(s, lexer, valid, SECTION_CLOSE);
   }
-  if (undecodable(c)) return invalid_run(s, lexer, valid);
-  return header_content(s, lexer, valid);
+  if (trailing_cr(s, c))
+    return take(s, lexer, valid, INCOMPLETE_HEADER_CONTENT);
+  return text(s, lexer, valid);
 }
 
 static bool escape(Scanner *s, TSLexer *lexer, const bool *valid) {
@@ -295,12 +318,15 @@ static bool escape(Scanner *s, TSLexer *lexer, const bool *valid) {
   s->value_started = true;
   if (at_end(s))
     return emit(lexer, valid, absent(lexer, ENDED_ESCAPE, INCOMPLETE_ESCAPE));
-  const int32_t c = lexer->lookahead;
-  if (undecodable(c)) return emit(lexer, valid, ESCAPE_PREFIX);
-  if (subsection) return take(s, lexer, valid, ESCAPE);
-  if (trailing_cr(s, c)) return take(s, lexer, valid, INCOMPLETE_ESCAPE);
+  const bool cr = trailing_cr(s, lexer->lookahead);
+  const int32_t c = take_scalar(lexer);
+  if (c < 0) return emit(lexer, valid, ESCAPE_PREFIX);
+  s->position++;
+  lexer->mark_end(lexer);
+  if (subsection) return emit(lexer, valid, ESCAPE);
+  if (cr) return emit(lexer, valid, INCOMPLETE_ESCAPE);
   const bool known = c == '"' || c == '\\' || c == 'n' || c == 't' || c == 'b';
-  return take(s, lexer, valid, known ? ESCAPE : INVALID_ESCAPE);
+  return emit(lexer, valid, known ? ESCAPE : INVALID_ESCAPE);
 }
 
 static bool quoted_piece(Scanner *s, TSLexer *lexer, const bool *valid) {
@@ -317,28 +343,7 @@ static bool quoted_piece(Scanner *s, TSLexer *lexer, const bool *valid) {
   }
   if (c == '\\') return escape(s, lexer, valid);
   s->value_started = true;
-  bool text = false;
-  while (
-    !text_boundary(s, lexer->lookahead) ||
-    (lexer->lookahead >= 0xd800 && lexer->lookahead <= 0xdbff)
-  ) {
-    if (undecodable(lexer->lookahead)) {
-      if (text) lexer->mark_end(lexer);
-      if (take_scalar(lexer) < 0) {
-        if (text)
-          return emit(lexer, valid, subsection ? SUBSECTION_TEXT : VALUE_TEXT);
-        s->position++;
-        if (undecodable(lexer->lookahead)) return invalid_run(s, lexer, valid);
-        lexer->mark_end(lexer);
-        return emit(lexer, valid, INVALID_ENCODING);
-      }
-      s->position++;
-    } else advance(s, lexer);
-    text = true;
-  }
-  if (!text && undecodable(c)) return invalid_run(s, lexer, valid);
-  lexer->mark_end(lexer);
-  return emit(lexer, valid, subsection ? SUBSECTION_TEXT : VALUE_TEXT);
+  return text(s, lexer, valid);
 }
 
 static bool value_piece(Scanner *s, TSLexer *lexer, const bool *valid) {
@@ -350,34 +355,15 @@ static bool value_piece(Scanner *s, TSLexer *lexer, const bool *valid) {
     return take(s, lexer, valid, QUOTE_OPEN);
   }
   if (c == '\\') return escape(s, lexer, valid);
-  if (undecodable(c)) {
+  if (first || !space(s, c)) {
     s->value_started = true;
-    return invalid_run(s, lexer, valid);
+    return text(s, lexer, valid);
   }
-  if (first) advance(s, lexer);
-  else if (space(s, c)) {
-    skip_spaces(s, lexer);
-    if (!s->value_started || ended(s, lexer->lookahead)) {
-      lexer->mark_end(lexer);
-      return emit(lexer, valid, LAYOUT);
-    }
-  }
-  s->value_started = true;
-  uint32_t end;
-  do {
-    while (
-      !text_boundary(s, lexer->lookahead) &&
-      !comment(lexer->lookahead) &&
-      !space(s, lexer->lookahead)
-    )
-      advance(s, lexer);
-    lexer->mark_end(lexer);
-    end = s->position;
-    skip_spaces(s, lexer);
-  } while (!text_boundary(s, lexer->lookahead) && !comment(lexer->lookahead));
-  if (ended(s, lexer->lookahead)) s->position = end;
-  else lexer->mark_end(lexer);
-  return emit(lexer, valid, VALUE_TEXT);
+  skip_spaces(s, lexer);
+  if (s->value_started && !ended(s, lexer->lookahead))
+    return extend(s, lexer, valid, VALUE_TEXT);
+  lexer->mark_end(lexer);
+  return emit(lexer, valid, LAYOUT);
 }
 
 static bool scan(Scanner *s, TSLexer *lexer, const bool *valid) {
@@ -392,7 +378,7 @@ static bool scan(Scanner *s, TSLexer *lexer, const bool *valid) {
       case HEADER_NAME:
         if (valid[SECTION_OPEN]) return open_header(s, lexer, valid);
         if (s->first && space(s, c)) return header_space(s, lexer, valid);
-        if (!name_boundary(s, c)) return name_piece(s, lexer, valid, NAME_TEXT);
+        if (!name_boundary(s, c)) return name_piece(s, lexer, valid);
         s->mode = HEADER_AFTER_NAME;
         if (!s->first) continue;
         return emit(
@@ -417,8 +403,7 @@ static bool scan(Scanner *s, TSLexer *lexer, const bool *valid) {
         s->mode = HEADER_TAIL;
         continue;
       case LEGACY_SUBSECTION:
-        if (!name_boundary(s, c))
-          return name_piece(s, lexer, valid, SUBSECTION_TEXT);
+        if (!name_boundary(s, c)) return name_piece(s, lexer, valid);
         s->mode = HEADER_AFTER_NAME;
         continue;
       case HEADER_TAIL:
@@ -437,7 +422,7 @@ static bool scan(Scanner *s, TSLexer *lexer, const bool *valid) {
         s->mode = VARIABLE_TAIL;
         continue;
       case VARIABLE_NAME:
-        if (!name_boundary(s, c)) return name_piece(s, lexer, valid, NAME_TEXT);
+        if (!name_boundary(s, c)) return name_piece(s, lexer, valid);
         s->mode = VARIABLE_AFTER_NAME;
         if (!s->first) continue;
         return emit(lexer, valid, MISSING_VARIABLE_NAME);
@@ -467,18 +452,7 @@ static bool scan(Scanner *s, TSLexer *lexer, const bool *valid) {
         return end_line(s, lexer, valid);
       case COMMENT:
         if (valid[COMMENT_MARKER]) return take(s, lexer, valid, COMMENT_MARKER);
-        if (!at_end(s)) {
-          const uint32_t start = s->position;
-          bool invalid = false;
-          while (s->position < s->content_end) {
-            bool bad = take_scalar(lexer) < 0;
-            if (s->position != start && bad != invalid) break;
-            invalid = bad;
-            s->position++;
-            lexer->mark_end(lexer);
-          }
-          return emit(lexer, valid, invalid ? INVALID_ENCODING : COMMENT_TEXT);
-        }
+        if (!at_end(s)) return text(s, lexer, valid);
         s->mode = COMMENT_ENDING;
         if (s->comment_return == START && !lexer->eof(lexer))
           return end_line(s, lexer, valid);
