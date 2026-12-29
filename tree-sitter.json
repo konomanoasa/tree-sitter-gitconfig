@@ -3,7 +3,7 @@
   "grammars": [
     {
       "name": "gitconfig",
-      "title": "Gitconfig",
+      "title": "gitconfig",
       "scope": "source.gitconfig",
       "path": ".",
       "file-types": [".gitconfig"],

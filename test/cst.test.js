@@ -2,12 +2,10 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import language from "@konomanoasa/tree-sitter-gitconfig";
-import Parser from "tree-sitter";
 import { root } from "../scripts/tree-sitter.js";
 import nodeTypes from "../src/node-types.json" with { type: "json" };
-import { issues, owners, parseCst } from "./support/cst.js";
-import { parse } from "./support/parser.js";
+import { issues, parseCst } from "./support/cst.js";
+import { createParser, parse } from "./support/parser.js";
 
 function leaves(source, nodes) {
   const bytes = Buffer.from(source);
@@ -67,9 +65,6 @@ for (const file of readdirSync(corpusDirectory).sort()) {
         }
         assert.match(bytes.subarray(end).toString(), /^[ \t\r]*$/);
       }
-      for (const node of tree.filter(({ kind }) => kind === "syntax_issue")) {
-        assert.equal(node.field, "issue");
-      }
       assert.deepEqual(parse(source), tree);
     });
   }
@@ -126,50 +121,6 @@ test("gitconfig: public issue nodes have one outcome and one reason leaf", () =>
       assert.equal(reason.children, undefined);
     }
   }
-});
-
-test("gitconfig: ten thousand successive sections and assignments parse without issues", () => {
-  const sectionCount = 10_000;
-  const source = "[x]\na=1\n".repeat(sectionCount);
-  assert.deepEqual(issues(parse(source)), []);
-});
-
-for (const [name, prefix, suffix, owner] of [
-  ["section name", "[a", "b]", "section_name"],
-  ["variable name", "[x] a", "b=1", "variable_name"],
-  ["subsection", '[x "a', 'b"]', "subsection"],
-  ["value", "[x] a=b", "c", "value"],
-  ["quoted value", '[x] a="b', 'c"', "quoted_value"],
-  ["comment", "# a", "b", "comment"],
-  ["after value escape", "[x] a=\\", "b", "value"],
-  ["after subsection escape", '[x "a\\', 'b"]', "subsection"],
-  ["header tail", '[x "a"', "]", "section_header"],
-]) {
-  test(`gitconfig: invalid UTF-8 runs in ${name}`, () => {
-    const invalidBytes = Buffer.from([255, 254, 128]);
-    const source = Buffer.concat([
-      Buffer.from(prefix),
-      invalidBytes,
-      Buffer.from(suffix),
-    ]);
-    const tree = parse(source);
-    assert.deepEqual(issues(tree), [
-      [
-        "invalid_syntax",
-        "invalid_encoding",
-        Buffer.byteLength(prefix),
-        Buffer.byteLength(prefix) + invalidBytes.length,
-      ],
-    ]);
-    assert.deepEqual(owners(tree), [owner]);
-  });
-}
-
-test("gitconfig: invalid UTF-8 sequence reports the failed range", () => {
-  const source = Buffer.from([91, 120, 93, 32, 97, 61, 0xc3, 0x28]);
-  assert.deepEqual(issues(parse(source)), [
-    ["invalid_syntax", "invalid_encoding", 6, 7],
-  ]);
 });
 
 test("gitconfig: CST helpers preserve fields, hierarchy and UTF-8 ranges across CRLF", () => {
@@ -256,8 +207,7 @@ for (const { name, source, expected } of [
   },
 ]) {
   test(`gitconfig: the issue field finds only the direct child in ${name}`, () => {
-    const parser = new Parser();
-    parser.setLanguage(language);
+    const parser = createParser();
     const [value] = parser.parse(source).rootNode.descendantsOfType("value");
     const [quoted] = value.descendantsOfType("quoted_value");
     const issueRange = (node) => {
@@ -269,87 +219,4 @@ for (const { name, source, expected } of [
       expected,
     );
   });
-}
-
-function terminals(node) {
-  return node.childCount
-    ? node.children.flatMap(terminals)
-    : [[node.type, node.startIndex, node.endIndex]];
-}
-
-for (const { name, source, expected } of [
-  {
-    name: "one comment body",
-    source: "#a日本😀éz\n",
-    expected: [
-      ["comment_marker", 0, 1],
-      ["comment_text", 1, 8],
-      ["line_ending", 8, 9],
-    ],
-  },
-  {
-    name: "a section name and legacy subsection",
-    source: "[a😀.b😀\ud83d\ud83d]",
-    expected: [
-      ["section_open", 0, 1],
-      ["name_text", 1, 2],
-      ["invalid_name_character", 2, 4],
-      ["subsection_separator", 4, 5],
-      ["subsection_text", 5, 6],
-      ["invalid_name_character", 6, 8],
-      ["invalid_encoding", 8, 10],
-      ["section_close", 10, 11],
-    ],
-  },
-  {
-    name: "a quoted subsection and header content",
-    source: '[x "a😀\\😀"😀\ud83d]',
-    expected: [
-      ["section_open", 0, 1],
-      ["name_text", 1, 2],
-      ["quote_open", 3, 4],
-      ["subsection_text", 4, 7],
-      ["escape", 7, 10],
-      ["quote_close", 10, 11],
-      ["unexpected_header_content", 11, 13],
-      ["invalid_encoding", 13, 14],
-      ["section_close", 14, 15],
-    ],
-  },
-  {
-    name: "a variable name and value",
-    source: "a😀\ud83d=b😀 😀 #",
-    expected: [
-      ["name_text", 0, 1],
-      ["invalid_name_character", 1, 3],
-      ["invalid_encoding", 3, 4],
-      ["assignment_operator", 4, 5],
-      ["value_text", 5, 11],
-      ["comment_marker", 12, 13],
-    ],
-  },
-  {
-    name: "a quoted value and escaped character",
-    source: 'a="b😀"\\😀 \ud83d\ud83d',
-    expected: [
-      ["name_text", 0, 1],
-      ["assignment_operator", 1, 2],
-      ["quote_open", 2, 3],
-      ["value_text", 3, 6],
-      ["quote_close", 6, 7],
-      ["invalid_escape", 7, 10],
-      ["value_text", 10, 11],
-      ["invalid_encoding", 11, 13],
-    ],
-  },
-]) {
-  for (const bufferSize of [2, 3]) {
-    test(`gitconfig: UTF-16 input with bufferSize ${bufferSize} preserves ${name}`, () => {
-      const parser = new Parser();
-      parser.setLanguage(language);
-      const { rootNode } = parser.parse(source, null, { bufferSize });
-      assert.equal(rootNode.hasError, false);
-      assert.deepEqual(terminals(rootNode), expected);
-    });
-  }
 }

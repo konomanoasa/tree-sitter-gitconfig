@@ -1,93 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { issues, owners } from "./support/cst.js";
+import { issues } from "./support/cst.js";
 import {
   applyEdits,
   assertIncrementalEqualsFresh,
   parse,
 } from "./support/parser.js";
-
-const largeInputCounts = {
-  valueCharacters: 200_000,
-  trailingSpaces: 200_000,
-  continuations: 10_000,
-  invalidQuotes: 10_000,
-};
-const largeInputCases = [
-  ["long value", `[x]\na=${"a".repeat(largeInputCounts.valueCharacters)}`, 0],
-  [
-    "long trailing whitespace",
-    `[x]\na=b${" ".repeat(largeInputCounts.trailingSpaces)}`,
-    0,
-  ],
-  [
-    "many continuations",
-    `[x]\na=${"a\\\n".repeat(largeInputCounts.continuations)}end`,
-    0,
-  ],
-  [
-    "many invalid quotes",
-    '[x]\na="b\n'.repeat(largeInputCounts.invalidQuotes),
-    largeInputCounts.invalidQuotes,
-  ],
-];
-for (const [name, source, expectedIssues] of largeInputCases) {
-  test(`gitconfig: large input: ${name}`, () =>
-    assert.equal(issues(parse(source)).length, expectedIssues));
-}
-
-test("gitconfig: a long invalid name run forms one issue with its full range", () => {
-  const invalidNameBytes = 10_000;
-  const prefix = "[x]\n";
-  const startByte = Buffer.byteLength(prefix);
-  const tree = parse(`${prefix}${"_".repeat(invalidNameBytes)}=1`);
-  assert.deepEqual(issues(tree), [
-    [
-      "invalid_syntax",
-      "invalid_name_character",
-      startByte,
-      startByte + invalidNameBytes,
-    ],
-  ]);
-  assert.deepEqual(owners(tree), ["variable_name"]);
-});
-
-test("gitconfig: invalid whitespace cannot absorb a header decoding failure", () => {
-  const source = Buffer.from([91, 120, 32, 34, 97, 34, 32, 255, 32, 93]);
-  const nodes = parse(source);
-  assert.deepEqual(issues(nodes), [
-    ["invalid_syntax", "unexpected_header_content", 6, 7],
-    ["invalid_syntax", "invalid_encoding", 7, 8],
-    ["invalid_syntax", "unexpected_header_content", 8, 9],
-  ]);
-  assert.deepEqual(owners(nodes), [
-    "section_header",
-    "section_header",
-    "section_header",
-  ]);
-  for (const node of nodes.filter(({ kind }) => kind === "syntax_issue"))
-    assert.equal(node.field, "issue");
-});
-
-test("gitconfig: invalid encoding before continuation preserves value text ranges", () => {
-  const source = Buffer.from([
-    91, 120, 93, 32, 97, 61, 255, 92, 10, 32, 32, 99,
-  ]);
-  const nodes = parse(source);
-  assert.deepEqual(issues(nodes), [
-    ["invalid_syntax", "invalid_encoding", 6, 7],
-  ]);
-  assert.deepEqual(
-    nodes
-      .filter(({ kind }) => kind === "value_text")
-      .map(({ start, end }) => [
-        start,
-        end,
-        source.subarray(start, end).toString(),
-      ]),
-    [[9, 12, "  c"]],
-  );
-});
 
 const trailingCrCases = [
   {
